@@ -50,7 +50,9 @@ class StudentAgent(Agent):
         
         moves = get_valid_moves(board, reserves, player)
         best_move = moves[0]
-        best_score = None
+        best_score = -1000000
+        alpha = -1000000
+        beta = 1000000
         
         # checking if a next possible move can end the game greedy style and score all possible moves
         for move in moves:
@@ -60,57 +62,22 @@ class StudentAgent(Agent):
 
             new_board, new_reserves = copy_state(board, reserves)
             execute_move(new_board, new_reserves, player, move)
-            over, winner, reason = check_endgame(new_board, new_reserves, opponent, ply + 1)
+            score, complete = _alpha_beta(
+                new_board, new_reserves, opponent, player, opponent,
+                self.lines, 2, alpha, beta, ply + 1, start, margin)
 
-            if winner == player:
+            if complete == False:
+                break
+
+            if score == 100000:
                 return move
 
-            if winner != opponent:
-                if best_score is None:
-                    best_move = move
+            if score > best_score:
+                best_score = score
+                best_move = move
 
-                complete = True
-
-                if over:
-                    score = 0
-                else:
-                    replies = get_valid_moves(new_board, new_reserves, opponent)
-                    score = None
-
-                    for reply in replies:
-                        if time.perf_counter() - start >= STEP_TIME_LIMIT - margin:
-                            complete = False
-                            break
-
-                        reply_board, reply_reserves = copy_state(new_board, new_reserves)
-                        execute_move(reply_board, reply_reserves, opponent, reply)
-                        reply_over, reply_winner, reply_reason = check_endgame(
-                            reply_board, reply_reserves, player, ply + 2)
-
-                        if reply_over:
-                            if reply_winner == player:
-                                reply_score = 100000
-                            elif reply_winner == opponent:
-                                reply_score = -100000
-                            else:
-                                reply_score = 0
-                        else:
-                            reply_score = _evaluate(reply_board, self.lines, player, opponent)
-
-                        if score is None:
-                            score = reply_score
-                        elif reply_score < score:
-                            score = reply_score
-
-                if complete == False:
-                    break
-
-                if best_score is None:
-                    best_score = score
-                    best_move = move
-                elif score > best_score:
-                    best_score = score
-                    best_move = move
+            if score > alpha:
+                alpha = score
 
         return best_move
 
@@ -139,3 +106,70 @@ def _evaluate(board, lines, player, opponent):
             total -= weights[opponent_count]
 
     return total
+
+# looks at possible future board and returns best move
+def _alpha_beta(board, reserves, turn, player, opponent, lines,
+                depth, alpha, beta, ply, start, margin):
+    if time.perf_counter() - start >= STEP_TIME_LIMIT - margin:
+        return 0, False
+
+    over, winner, reason = check_endgame(board, reserves, turn, ply)
+
+    if over:
+        if winner == player:
+            return 100000, True
+        if winner == opponent:
+            return -100000, True
+        return 0, True
+
+    if depth == 0:
+        return _evaluate(board, lines, player, opponent), True
+
+    moves = get_valid_moves(board, reserves, turn)
+
+    if turn == player:
+        best_score = float('-inf')
+
+        for move in moves:
+            new_board, new_reserves = copy_state(board, reserves)
+            execute_move(new_board, new_reserves, turn, move)
+            score, complete = _alpha_beta(
+                new_board, new_reserves, opponent, player, opponent,
+                lines, depth - 1, alpha, beta, ply + 1, start, margin)
+
+            if complete == False:
+                return 0, False
+
+            if score > best_score:
+                best_score = score
+
+            if score > alpha:
+                alpha = score
+
+            if alpha >= beta:
+                break
+
+        return best_score, True
+
+    best_score = 1000000
+
+    for move in moves:
+        new_board, new_reserves = copy_state(board, reserves)
+        execute_move(new_board, new_reserves, turn, move)
+        score, complete = _alpha_beta(
+            new_board, new_reserves, player, player, opponent,
+            lines, depth - 1, alpha, beta, ply + 1, start, margin)
+
+        if complete == False:
+            return 0, False
+
+        if score < best_score:
+            best_score = score
+
+        if score < beta:
+            beta = score
+
+        if alpha >= beta:
+            break
+
+    return best_score, True
