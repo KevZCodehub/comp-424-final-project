@@ -25,7 +25,7 @@ class StudentAgent(Agent):
         Agent.step in agents/agent.py explains each argument and the time limit.
         """
         start = time.perf_counter()
-        margin = 0.2
+        margin = 0.3
         ply = 2 * self.turns + player - 1
         self.turns += 1
 
@@ -82,7 +82,7 @@ class StudentAgent(Agent):
         return best_move
 
 # score a possible board after our move as h 
-def _evaluate(board, lines, player, opponent):
+def _evaluate(board, reserves, lines, player, opponent):
     owners, sizes = top_view(board)
     weights = [0, 1, 10, 100, 100000]
     total = 0
@@ -102,8 +102,37 @@ def _evaluate(board, lines, player, opponent):
 
         if opponent_count == 0:
             total += weights[player_count]
+            for cell in line:
+                row = cell[0]
+                column = cell[1]
+
+                if owners[row, column] == player:
+                    if sizes[row, column] == LARGE:
+                        total += 5
+                    elif sizes[row, column] == MEDIUM:
+                        total += 2
+                        if reserves[opponent, LARGE] == 0:
+                            total += 3
+                    elif sizes[row, column] == SMALL:
+                        if reserves[opponent, MEDIUM] == 0 and reserves[opponent, LARGE] == 0:
+                            total += 3
+
         if player_count == 0:
             total -= weights[opponent_count]
+            for cell in line:
+                row = cell[0]
+                column = cell[1]
+
+                if owners[row, column] == opponent:
+                    if sizes[row, column] == LARGE:
+                        total -= 5
+                    elif sizes[row, column] == MEDIUM:
+                        total -= 2
+                        if reserves[player, LARGE] == 0:
+                            total -= 3
+                    elif sizes[row, column] == SMALL:
+                        if reserves[player, MEDIUM] == 0 and reserves[player, LARGE] == 0:
+                            total -= 3
 
     return total
 
@@ -123,7 +152,7 @@ def _alpha_beta(board, reserves, turn, player, opponent, lines,
         return 0, True
 
     if depth == 0:
-        return _evaluate(board, lines, player, opponent), True
+        return _evaluate(board, reserves, lines, player, opponent), True
 
     moves = get_valid_moves(board, reserves, turn)
 
